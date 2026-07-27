@@ -145,6 +145,99 @@ export async function renderDashboard(container) {
       </div>
     </div>
 
+    <!-- Monthly Category Financial Analytics Section on Dashboard -->
+    <div class="card mt-24">
+      <div class="card-header flex justify-between items-center">
+        <div>
+          <h3 class="card-title">📊 Financial Analytics & Monthly Revenue Breakdown</h3>
+          <p class="card-description">Itemized monthly income from Rent, Water, Electricity, and WiFi sub-meters</p>
+        </div>
+        <a href="#/reports" class="btn btn-primary btn-sm">📈 Full Reports & Charts →</a>
+      </div>
+      <div class="table-wrapper">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Month / Year</th>
+              <th>🏠 Rent Money</th>
+              <th>💧 Water Money</th>
+              <th>⚡ Electric Money</th>
+              <th>📶 WiFi Income</th>
+              <th>💰 Total Billed</th>
+              <th>💵 Total Collected</th>
+              <th>Collection %</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${(() => {
+              const monthMap = {};
+              bills.forEach(b => {
+                const key = `${b.year}-${String(b.month).padStart(2, '0')}`;
+                if (!monthMap[key]) {
+                  monthMap[key] = {
+                    month: b.month, year: b.year,
+                    label: getMonthYearLabel(b.month, b.year),
+                    rentBilled: 0, rentPaid: 0,
+                    waterBilled: 0, waterPaid: 0,
+                    electricBilled: 0, electricPaid: 0,
+                    wifiBilled: 0, wifiPaid: 0,
+                    totalBilled: 0, totalPaid: 0
+                  };
+                }
+                const m = monthMap[key];
+                m.rentBilled += b.rent || 0;
+                m.rentPaid += b.rentPaid || 0;
+                m.waterBilled += b.waterBill || 0;
+                m.waterPaid += b.waterPaid || 0;
+                m.electricBilled += b.electricBill || 0;
+                m.electricPaid += b.electricPaid || 0;
+                m.wifiBilled += b.wifiBill || 0;
+                m.wifiPaid += b.wifiPaid || 0;
+                m.totalBilled += b.totalAmount || 0;
+                m.totalPaid += b.paidAmount || 0;
+              });
+
+              const sortedMonths = Object.values(monthMap).sort((a, b) => (b.year * 100 + b.month) - (a.year * 100 + a.month));
+
+              if (sortedMonths.length === 0) {
+                return `<tr><td colspan="8" style="text-align:center;color:var(--text-tertiary);">No billing history generated yet.</td></tr>`;
+              }
+
+              return sortedMonths.map(m => {
+                const rate = m.totalBilled > 0 ? Math.round((m.totalPaid / m.totalBilled) * 100) : 0;
+                return `
+                  <tr>
+                    <td><strong>${m.label}</strong></td>
+                    <td class="td-amount">
+                      <div style="font-weight:600;color:var(--accent-primary);">${formatCurrency(m.rentPaid)}</div>
+                      <div style="font-size:11px;color:var(--text-tertiary);">Billed: ${formatCurrency(m.rentBilled)}</div>
+                    </td>
+                    <td class="td-amount">
+                      <div style="font-weight:600;color:#38bdf8;">${formatCurrency(m.waterPaid)}</div>
+                      <div style="font-size:11px;color:var(--text-tertiary);">Billed: ${formatCurrency(m.waterBilled)}</div>
+                    </td>
+                    <td class="td-amount">
+                      <div style="font-weight:600;color:#f59e0b;">${formatCurrency(m.electricPaid)}</div>
+                      <div style="font-size:11px;color:var(--text-tertiary);">Billed: ${formatCurrency(m.electricBilled)}</div>
+                    </td>
+                    <td class="td-amount">
+                      <div style="font-weight:600;color:#a855f7;">${formatCurrency(m.wifiPaid)}</div>
+                      <div style="font-size:11px;color:var(--text-tertiary);">Billed: ${formatCurrency(m.wifiBilled)}</div>
+                    </td>
+                    <td class="td-amount"><strong>${formatCurrency(m.totalBilled)}</strong></td>
+                    <td class="td-amount" style="color:var(--accent-success);font-weight:700;">${formatCurrency(m.totalPaid)}</td>
+                    <td>
+                      <span class="badge ${rate >= 100 ? 'badge-success' : rate >= 50 ? 'badge-warning' : 'badge-danger'}">${rate}%</span>
+                    </td>
+                  </tr>
+                `;
+              }).join('');
+            })()}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     <div class="card mt-24">
       <div class="card-header">
         <h3 class="card-title">Room Overview</h3>
