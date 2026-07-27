@@ -18,9 +18,17 @@ export async function renderBilling(container) {
 }
 
 async function renderBillingPage(container) {
-  const [rooms, tenants, settings] = await Promise.all([
-    DB.getRooms(), DB.getActiveTenants(), DB.getSettings()
+  const [rooms, tenants, settings, bills, payments] = await Promise.all([
+    DB.getRooms(), DB.getActiveTenants(), DB.getSettings(),
+    DB.getBillsByMonthYear(currentMonth, currentYear), DB.getPayments()
   ]);
+
+  // Calculate bill stats
+  const totalBilled = bills.reduce((s, b) => s + (b.totalAmount || 0), 0);
+  const totalPaid = bills.reduce((s, b) => s + (b.paidAmount || 0), 0);
+  const totalUnpaid = totalBilled - totalPaid;
+  const paidCount = bills.filter(b => b.status === 'paid').length;
+  const unpaidCount = bills.filter(b => b.status === 'unpaid' || b.status === 'partial').length;
 
   // Sort bills by room number 101 to 305 by default
   let sortedBills = [...bills].sort((a, b) => (parseInt(a.roomId) || 0) - (parseInt(b.roomId) || 0));
