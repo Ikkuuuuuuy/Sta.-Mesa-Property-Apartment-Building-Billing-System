@@ -7,45 +7,46 @@ import { toast } from '../components/toast.js';
 
 export async function renderLogin(container) {
   container.innerHTML = `
-    <div style="min-height: 85vh; display: flex; align-items: center; justify-content: center; padding: 20px;">
-      <div class="card stagger-in" style="width: 100%; max-width: 440px; padding: 32px; background: rgba(12, 18, 41, 0.85); border: 1px solid var(--border-color);">
+    <div style="min-height: calc(100vh - 40px); display: flex; align-items: center; justify-content: center; width: 100%; padding: 20px 0;">
+      <div class="card stagger-in" style="width: 100%; max-width: 420px; padding: 36px; background: rgba(12, 18, 41, 0.95); border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6); border-radius: var(--radius-lg);">
         <div style="text-align: center; margin-bottom: 28px;">
-          <div style="width: 56px; height: 56px; border-radius: var(--radius-md); background: var(--gradient-primary); display: flex; align-items: center; justify-content: center; font-size: 28px; margin: 0 auto 12px; box-shadow: var(--shadow-glow);">
+          <div style="width: 64px; height: 64px; border-radius: var(--radius-md); background: var(--gradient-primary); display: flex; align-items: center; justify-content: center; font-size: 32px; margin: 0 auto 16px; box-shadow: var(--shadow-glow);">
             🏢
           </div>
-          <h2 style="font-size: 24px; font-weight: 800; color: var(--text-primary);">Sta.Mesa Property</h2>
-          <p style="font-size: 13px; color: var(--text-secondary); margin-top: 4px;">Sign in to access your property billing portal</p>
+          <h2 style="font-size: 24px; font-weight: 800; color: var(--text-primary); letter-spacing: -0.02em;">Sta.Mesa Property</h2>
+          <p style="font-size: 13px; color: var(--text-secondary); margin-top: 6px;">Sign in to your account</p>
         </div>
 
         <form id="login-form">
           <div class="form-group">
-            <label class="form-label">Username / Room #</label>
-            <input type="text" class="form-input" id="login-username" placeholder="e.g. owner, manager, or tenant101" required autofocus>
+            <label class="form-label">Username / Account</label>
+            <input type="text" class="form-input" id="login-username" placeholder="Enter username or room #" required autofocus style="padding: 12px 14px; font-size: 14px;">
           </div>
 
           <div class="form-group">
             <label class="form-label">Password</label>
-            <input type="password" class="form-input" id="login-password" placeholder="Enter password" required>
+            <div style="position: relative;">
+              <input type="password" class="form-input" id="login-password" placeholder="Enter password" required style="padding: 12px 42px 12px 14px; font-size: 14px; width: 100%;">
+              <button type="button" id="btn-toggle-pw" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--text-tertiary); cursor: pointer; font-size: 16px;" title="Toggle Password">👁️</button>
+            </div>
           </div>
 
-          <button type="submit" class="btn btn-primary w-full mt-16" style="justify-content: center; padding: 12px;">
+          <button type="submit" class="btn btn-primary w-full mt-20" style="justify-content: center; padding: 13px; font-size: 15px; font-weight: 600;">
             🔑 Sign In
           </button>
         </form>
-
-        <div style="margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border-color); text-align: center;">
-          <div style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-tertiary); margin-bottom: 12px;">
-            ⚡ Quick Demo Logins
-          </div>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;">
-            <button class="btn btn-secondary btn-sm demo-login-btn" data-user="owner" data-pass="admin">👑 Owner</button>
-            <button class="btn btn-secondary btn-sm demo-login-btn" data-user="manager" data-pass="manager">📋 Manager</button>
-            <button class="btn btn-secondary btn-sm demo-login-btn" data-user="tenant101" data-pass="pass101">🏠 Tenant 101</button>
-          </div>
-        </div>
       </div>
     </div>
   `;
+
+  // Password toggle
+  const pwInput = container.querySelector('#login-password');
+  const toggleBtn = container.querySelector('#btn-toggle-pw');
+  toggleBtn.addEventListener('click', () => {
+    const isPw = pwInput.type === 'password';
+    pwInput.type = isPw ? 'text' : 'password';
+    toggleBtn.textContent = isPw ? '🔒' : '👁️';
+  });
 
   // Handle Login submission
   const form = container.querySelector('#login-form');
@@ -65,16 +66,7 @@ export async function renderLogin(container) {
       }
       setTimeout(() => window.location.reload(), 150);
     } catch (err) {
-      toast.error(err.message || 'Login failed');
+      toast.error(err.message || 'Invalid credentials');
     }
-  });
-
-  // Demo logins
-  container.querySelectorAll('.demo-login-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      container.querySelector('#login-username').value = btn.dataset.user;
-      container.querySelector('#login-password').value = btn.dataset.pass;
-      form.dispatchEvent(new Event('submit'));
-    });
   });
 }

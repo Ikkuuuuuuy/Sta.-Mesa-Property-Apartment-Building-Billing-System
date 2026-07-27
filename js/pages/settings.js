@@ -1,19 +1,16 @@
-// ============================================================
-// settings.js — Settings Page
-// ============================================================
-
 import { DB } from '../db.js';
-import { formatCurrency, downloadJSON } from '../utils.js';
+import { formatCurrency, downloadJSON, escapeHTML } from '../utils.js';
 import { toast } from '../components/toast.js';
-import { showConfirm } from '../components/modal.js';
+import { showModal, closeModal, showConfirm } from '../components/modal.js';
 
 export async function renderSettings(container) {
   const settings = await DB.getSettings();
+  const users = await DB.getUsers();
 
   container.innerHTML = `
     <div class="page-header">
-      <h1 class="page-title">Settings</h1>
-      <p class="page-subtitle">Configure rates, building info, and manage data</p>
+      <h1 class="page-title">Settings & User Management</h1>
+      <p class="page-subtitle">Configure rates, building info, create user accounts, and manage system data</p>
     </div>
 
     <div class="grid-2">
@@ -51,6 +48,46 @@ export async function renderSettings(container) {
             <input type="text" class="form-input" id="input-currency" value="${settings.currency || '₱'}" maxlength="3">
           </div>
           <button class="btn btn-primary mt-16" id="btn-save-building">💾 Save Info</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- User Accounts Management Section -->
+    <div class="settings-section mt-24">
+      <div class="settings-section-title" style="display:flex;justify-content:space-between;align-items:center;">
+        <span>👥 User Accounts Management</span>
+        <button class="btn btn-primary btn-sm" id="btn-create-user">+ Create New Account</button>
+      </div>
+      <div class="settings-card">
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Username</th>
+                <th>Role</th>
+                <th>Room Assigned</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${users.map(u => `
+                <tr>
+                  <td><strong>${escapeHTML(u.name)}</strong></td>
+                  <td><code>${escapeHTML(u.username)}</code></td>
+                  <td>
+                    <span class="badge ${u.role === 'owner' ? 'badge-danger' : u.role === 'management' ? 'badge-warning' : 'badge-info'}">
+                      ${u.role.toUpperCase()}
+                    </span>
+                  </td>
+                  <td>${u.roomId ? `Room ${u.roomId}` : '—'}</td>
+                  <td>
+                    ${u.role !== 'owner' ? `<button class="btn btn-ghost btn-sm btn-delete-user" data-user-id="${u.id}">🗑️ Delete</button>` : '<em>Owner (Protected)</em>'}
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
@@ -126,6 +163,102 @@ export async function renderSettings(container) {
     current.wifiRate = wifiRate;
     await DB.saveSettings(current);
     toast.success('Utility rates saved successfully');
+  });
+
+  // Create User Account
+  container.querySelector('#btn-create-user')?.addEventListener('click', async () => {
+    const rooms = await DB.getRooms();
+
+    showModal({
+      title: '👥 Create User Account',
+      content: `
+        <div class="form-group">
+          <label class="form-label">Full Name *</label>
+          <input type="text" class="form-input" id="user-name" placeholder="e.g. Juan Dela Cruz" required>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Username *</label>
+            <input type="text" class="form-input" id="user-username" placeholder="e.g. manager2 or tenant101" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Password *</label>
+            <input type="password" class="form-input" id="user-password" placeholder="Set password" required>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Account Role *</label>
+            <select class="form-select" id="user-role">
+              <option value="management">📋 Management / Sub-Manager</option>
+              <option value="tenant">🏠 Tenant</option>
+            </select>
+          </div>
+          <div class="form-group" id="room-select-group">
+            <label class="form-label">Assigned Room #</label>
+            <select class="form-select" id="user-room">
+              <option value="">— Select Room (for Tenant) —</option>
+              ${rooms.map(r => `<option value="${r.id}">Room ${r.id}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+      `,
+      actions: [
+        { label: 'Cancel', class: 'btn-secondary', onClick: () => closeModal() },
+        {
+          label: 'Create Account', class: 'btn-primary',
+          onClick: async () => {
+            const name = document.getElementById('user-name').value.trim();
+            const username = document.getElementById('user-username').value.trim().toLowerCase();
+            const password = document.getElementById('user-password').value.trim();
+            const role = document.getElementById('user-role').value;
+            const roomId = document.getElementById('user-room').value;
+
+            if (!name || !username || !password) {
+              toast.error('Please complete all required fields');
+              return;
+            }
+
+            const existingUsers = await DB.getUsers();
+            if (existingUsers.some(u => u.username.toLowerCase() === username)) {
+              toast.error('Username is already taken');
+              return;
+            }
+
+            const newUser = {
+              name,
+              username,
+              password,
+              role,
+              roomId: role === 'tenant' ? roomId : null,
+              dateCreated: new Date().toISOString(),
+            };
+
+            await DB.saveUser(newUser);
+            closeModal();
+            toast.success(`Account for ${name} (${role.toUpperCase()}) created successfully!`);
+            renderSettings(container);
+          }
+        }
+      ]
+    });
+  });
+
+  // Delete User Account
+  container.querySelectorAll('.btn-delete-user').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const userId = Number(btn.dataset.userId);
+      showConfirm({
+        title: 'Delete User Account',
+        message: 'Are you sure you want to delete this account? They will no longer be able to log in.',
+        icon: '🗑️',
+        onConfirm: async () => {
+          await DB.deleteUser(userId);
+          toast.success('User account deleted');
+          renderSettings(container);
+        }
+      });
+    });
   });
 
   // Save building info
