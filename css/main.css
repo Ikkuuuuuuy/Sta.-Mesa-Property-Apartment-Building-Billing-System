@@ -434,7 +434,7 @@ body::before {
 /* ── Mobile Responsive Rules ───────────────────────────── */
 @media (max-width: 768px) {
   .main-content {
-    padding: 72px 16px 32px 16px !important;
+    padding: 72px 14px 32px 14px !important;
   }
 
   .page-header {
@@ -443,8 +443,21 @@ body::before {
     gap: 12px;
   }
 
-  .grid-2, .grid-3, .grid-4 {
+  .grid-2, .grid-3, .grid-4, .kpi-grid, .summary-cards, .payment-summary-row, .billing-summary, .quick-actions {
     grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+
+  .kpi-card, .payment-stat, .billing-summary-item {
+    padding: 16px !important;
+  }
+
+  .kpi-value {
+    font-size: 22px !important;
+  }
+
+  .kpi-label {
+    font-size: 11px !important;
   }
 
   .table-wrapper {
@@ -455,7 +468,7 @@ body::before {
   .modal-container {
     width: 94vw !important;
     max-height: 90vh !important;
-    padding: 20px !important;
+    padding: 18px !important;
   }
 
   .data-table th, .data-table td {
@@ -463,16 +476,11 @@ body::before {
     font-size: 13px !important;
     white-space: nowrap;
   }
-
-  .summary-cards, .payment-summary-row, .billing-summary {
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)) !important;
-    gap: 12px !important;
-  }
 }
 
 @media (max-width: 480px) {
   .main-content {
-    padding: 68px 12px 24px 12px !important;
+    padding: 68px 10px 24px 10px !important;
   }
 
   .btn {
@@ -482,5 +490,9 @@ body::before {
 
   .page-title {
     font-size: 20px !important;
+  }
+
+  .quick-action-btn {
+    padding: 12px 14px !important;
   }
 }
