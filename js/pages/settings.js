@@ -82,7 +82,10 @@ export async function renderSettings(container) {
                   </td>
                   <td>${u.roomId ? `Room ${u.roomId}` : '—'}</td>
                   <td>
-                    ${u.role !== 'owner' ? `<button class="btn btn-ghost btn-sm btn-delete-user" data-user-id="${u.id}">🗑️ Delete</button>` : '<em>Owner (Protected)</em>'}
+                    <div style="display:flex;gap:6px;">
+                      <button class="btn btn-secondary btn-sm btn-edit-user" data-user-id="${u.id}">✏️ Edit</button>
+                      ${u.role !== 'owner' ? `<button class="btn btn-ghost btn-sm btn-delete-user" data-user-id="${u.id}">🗑️</button>` : ''}
+                    </div>
                   </td>
                 </tr>
               `).join('')}
@@ -241,6 +244,82 @@ export async function renderSettings(container) {
           }
         }
       ]
+    });
+  });
+
+  // Edit User Account
+  container.querySelectorAll('.btn-edit-user').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const userId = Number(btn.dataset.userId);
+      const user = await DB.getUserById ? await DB.getUserById(userId) : (await DB.getUsers()).find(u => u.id === userId);
+      if (!user) return;
+      const rooms = await DB.getRooms();
+
+      showModal({
+        title: `✏️ Edit User Account (${user.name})`,
+        content: `
+          <div class="form-group">
+            <label class="form-label">Full Name *</label>
+            <input type="text" class="form-input" id="edit-user-name" value="${escapeHTML(user.name)}" required>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Username *</label>
+              <input type="text" class="form-input" id="edit-user-username" value="${escapeHTML(user.username)}" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label">New Password (leave blank to keep)</label>
+              <input type="password" class="form-input" id="edit-user-password" placeholder="••••••••">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Account Role *</label>
+              <select class="form-select" id="edit-user-role">
+                <option value="owner" ${user.role === 'owner' ? 'selected' : ''}>👑 Owner</option>
+                <option value="management" ${user.role === 'management' ? 'selected' : ''}>📋 Management / Sub-Manager</option>
+                <option value="tenant" ${user.role === 'tenant' ? 'selected' : ''}>🏠 Tenant</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Assigned Room #</label>
+              <select class="form-select" id="edit-user-room">
+                <option value="">— Select Room (for Tenant) —</option>
+                ${rooms.map(r => `<option value="${r.id}" ${user.roomId === r.id ? 'selected' : ''}>Room ${r.id}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+        `,
+        actions: [
+          { label: 'Cancel', class: 'btn-secondary', onClick: () => closeModal() },
+          {
+            label: 'Save Changes', class: 'btn-primary',
+            onClick: async () => {
+              const name = document.getElementById('edit-user-name').value.trim();
+              const username = document.getElementById('edit-user-username').value.trim().toLowerCase();
+              const password = document.getElementById('edit-user-password').value.trim();
+              const role = document.getElementById('edit-user-role').value;
+              const roomId = document.getElementById('edit-user-room').value;
+
+              if (!name || !username) {
+                toast.error('Please enter Name and Username');
+                return;
+              }
+
+              user.name = name;
+              user.username = username;
+              if (password) user.password = password;
+              user.role = role;
+              user.roomId = role === 'tenant' ? roomId : null;
+
+              await DB.saveUser(user);
+              closeModal();
+              toast.success(`Account for ${name} updated successfully!`);
+              renderSettings(container);
+            }
+          }
+        ]
+      });
     });
   });
 
