@@ -22,15 +22,34 @@ async function renderBillingPage(container) {
     DB.getRooms(), DB.getActiveTenants(), DB.getSettings()
   ]);
 
-  const bills = await DB.getBillsByMonthYear(currentMonth, currentYear);
-  const payments = await DB.getPayments();
+  // Sort bills by room number 101 to 305 by default
+  let sortedBills = [...bills].sort((a, b) => (parseInt(a.roomId) || 0) - (parseInt(b.roomId) || 0));
+  let sortCol = 'room';
+  let sortAsc = true;
 
-  // Calculate bill stats
-  const totalBilled = bills.reduce((s, b) => s + (b.totalAmount || 0), 0);
-  const totalPaid = bills.reduce((s, b) => s + (b.paidAmount || 0), 0);
-  const totalUnpaid = totalBilled - totalPaid;
-  const paidCount = bills.filter(b => b.status === 'paid').length;
-  const unpaidCount = bills.filter(b => b.status === 'unpaid' || b.status === 'partial').length;
+  const renderTableBody = (items) => {
+    return items.map(bill => {
+      const balance = (bill.totalAmount || 0) - (bill.paidAmount || 0);
+      return `
+        <tr data-status="${bill.status}">
+          <td class="td-room">${bill.roomId}</td>
+          <td>${escapeHTML(bill.tenantName || '—')}</td>
+          <td class="td-amount">${formatCurrency(bill.rent)}</td>
+          <td class="td-amount">${formatCurrency(bill.waterBill)}</td>
+          <td class="td-amount">${formatCurrency(bill.electricBill)}</td>
+          <td class="td-amount">${formatCurrency(bill.wifiBill)}</td>
+          <td class="td-amount" style="font-weight:700;">${formatCurrency(bill.totalAmount)}</td>
+          <td class="td-amount" style="color:var(--accent-success);">${formatCurrency(bill.paidAmount || 0)}</td>
+          <td class="td-amount" style="color:${balance > 0 ? 'var(--accent-danger)' : 'var(--accent-success)'};">${formatCurrency(balance)}</td>
+          <td><span class="badge ${bill.status === 'paid' ? 'badge-success' : bill.status === 'partial' ? 'badge-warning' : 'badge-danger'}">${bill.status}</span></td>
+          <td class="td-actions">
+            <button class="btn btn-ghost btn-sm btn-view-bill" data-bill-id="${bill.id}" title="View & Print Statements">👁️ View / Print</button>
+            <button class="btn btn-ghost btn-sm btn-delete-bill" data-bill-id="${bill.id}" title="Delete">🗑️</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  };
 
   container.innerHTML = `
     <div class="page-header">
@@ -81,41 +100,21 @@ async function renderBillingPage(container) {
           <table class="data-table" id="bills-table">
             <thead>
               <tr>
-                <th>Room</th>
+                <th class="sortable-th" data-sort="room" style="cursor:pointer;" title="Click to sort by Room #">Room ⇕</th>
                 <th>Tenant</th>
-                <th>Rent</th>
-                <th>Water</th>
-                <th>Electric</th>
-                <th>WiFi</th>
-                <th>Total</th>
-                <th>Paid</th>
-                <th>Balance</th>
+                <th class="sortable-th text-right" data-sort="rent" style="cursor:pointer;" title="Click to sort by Rent">Rent ⇕</th>
+                <th class="sortable-th text-right" data-sort="water" style="cursor:pointer;" title="Click to sort by Water">Water ⇕</th>
+                <th class="sortable-th text-right" data-sort="electric" style="cursor:pointer;" title="Click to sort by Electric">Electric ⇕</th>
+                <th class="sortable-th text-right" data-sort="wifi" style="cursor:pointer;" title="Click to sort by WiFi">WiFi ⇕</th>
+                <th class="sortable-th text-right" data-sort="total" style="cursor:pointer;" title="Click to sort by Total">Total ⇕</th>
+                <th class="sortable-th text-right" data-sort="paid" style="cursor:pointer;" title="Click to sort by Paid">Paid ⇕</th>
+                <th class="sortable-th text-right" data-sort="balance" style="cursor:pointer;" title="Click to sort by Balance">Balance ⇕</th>
                 <th>Status</th>
                 <th>Actions</th>
               </tr>
             </thead>
-            <tbody>
-              ${bills.map(bill => {
-                const balance = (bill.totalAmount || 0) - (bill.paidAmount || 0);
-                return `
-                  <tr data-status="${bill.status}">
-                    <td class="td-room">${bill.roomId}</td>
-                    <td>${escapeHTML(bill.tenantName || '—')}</td>
-                    <td class="td-amount">${formatCurrency(bill.rent)}</td>
-                    <td class="td-amount">${formatCurrency(bill.waterBill)}</td>
-                    <td class="td-amount">${formatCurrency(bill.electricBill)}</td>
-                    <td class="td-amount">${formatCurrency(bill.wifiBill)}</td>
-                    <td class="td-amount" style="font-weight:700;">${formatCurrency(bill.totalAmount)}</td>
-                    <td class="td-amount" style="color:var(--accent-success);">${formatCurrency(bill.paidAmount || 0)}</td>
-                    <td class="td-amount" style="color:${balance > 0 ? 'var(--accent-danger)' : 'var(--accent-success)'};">${formatCurrency(balance)}</td>
-                    <td><span class="badge ${bill.status === 'paid' ? 'badge-success' : bill.status === 'partial' ? 'badge-warning' : 'badge-danger'}">${bill.status}</span></td>
-                    <td class="td-actions">
-                      <button class="btn btn-ghost btn-sm btn-view-bill" data-bill-id="${bill.id}" title="View & Print Statements">👁️ View / Print</button>
-                      <button class="btn btn-ghost btn-sm btn-delete-bill" data-bill-id="${bill.id}" title="Delete">🗑️</button>
-                    </td>
-                  </tr>
-                `;
-              }).join('')}
+            <tbody id="bills-tbody">
+              ${renderTableBody(sortedBills)}
             </tbody>
           </table>
         </div>
@@ -128,6 +127,44 @@ async function renderBillingPage(container) {
       `}
     </div>
   `;
+
+  // Attach column sort handlers
+  container.querySelectorAll('.sortable-th').forEach(th => {
+    th.addEventListener('click', () => {
+      const field = th.dataset.sort;
+      if (sortCol === field) {
+        sortAsc = !sortAsc;
+      } else {
+        sortCol = field;
+        sortAsc = true;
+      }
+
+      sortedBills.sort((a, b) => {
+        let valA = 0, valB = 0;
+        if (field === 'room') {
+          valA = parseInt(a.roomId) || 0;
+          valB = parseInt(b.roomId) || 0;
+        } else if (field === 'rent') { valA = a.rent || 0; valB = b.rent || 0; }
+        else if (field === 'water') { valA = a.waterBill || 0; valB = b.waterBill || 0; }
+        else if (field === 'electric') { valA = a.electricBill || 0; valB = b.electricBill || 0; }
+        else if (field === 'wifi') { valA = a.wifiBill || 0; valB = b.wifiBill || 0; }
+        else if (field === 'total') { valA = a.totalAmount || 0; valB = b.totalAmount || 0; }
+        else if (field === 'paid') { valA = a.paidAmount || 0; valB = b.paidAmount || 0; }
+        else if (field === 'balance') {
+          valA = (a.totalAmount || 0) - (a.paidAmount || 0);
+          valB = (b.totalAmount || 0) - (b.paidAmount || 0);
+        }
+
+        return sortAsc ? valA - valB : valB - valA;
+      });
+
+      const tbody = container.querySelector('#bills-tbody');
+      if (tbody) tbody.innerHTML = renderTableBody(sortedBills);
+
+      // Re-attach view & delete event listeners
+      attachBillRowListeners(container);
+    });
+  });
 
   // Month navigation
   container.querySelector('#btn-prev-month').addEventListener('click', () => {
@@ -167,17 +204,21 @@ async function renderBillingPage(container) {
     });
   });
 
+  attachBillRowListeners(container);
+}
+
+function attachBillRowListeners(container) {
   // View bill details
   container.querySelectorAll('.btn-view-bill').forEach(btn => {
-    btn.addEventListener('click', async () => {
+    btn.onclick = async () => {
       const bill = await DB.getBill(Number(btn.dataset.billId));
       if (bill) showBillDetail(bill);
-    });
+    };
   });
 
   // Delete bill
   container.querySelectorAll('.btn-delete-bill').forEach(btn => {
-    btn.addEventListener('click', async () => {
+    btn.onclick = async () => {
       const billId = Number(btn.dataset.billId);
       showConfirm({
         title: 'Delete Bill',
@@ -190,7 +231,7 @@ async function renderBillingPage(container) {
           renderBillingPage(container);
         }
       });
-    });
+    };
   });
 }
 

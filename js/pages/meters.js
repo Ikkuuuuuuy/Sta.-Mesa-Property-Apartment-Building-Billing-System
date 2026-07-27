@@ -18,7 +18,7 @@ export async function renderMeters(container) {
 
 async function renderMetersPage(container) {
   const rooms = await DB.getRooms();
-  const occupiedRooms = rooms.filter(r => r.status === 'occupied');
+  const occupiedRooms = rooms.filter(r => r.status === 'occupied').sort((a, b) => (parseInt(a.id) || 0) - (parseInt(b.id) || 0));
   const settings = await DB.getSettings();
 
   // Get current month readings
