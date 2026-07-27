@@ -1,0 +1,205 @@
+// ============================================================
+// settings.js — Settings Page
+// ============================================================
+
+import { DB } from '../db.js';
+import { formatCurrency, downloadJSON } from '../utils.js';
+import { toast } from '../components/toast.js';
+import { showConfirm } from '../components/modal.js';
+
+export async function renderSettings(container) {
+  const settings = await DB.getSettings();
+
+  container.innerHTML = `
+    <div class="page-header">
+      <h1 class="page-title">Settings</h1>
+      <p class="page-subtitle">Configure rates, building info, and manage data</p>
+    </div>
+
+    <div class="grid-2">
+      <div class="settings-section">
+        <div class="settings-section-title">⚡ Utility Rates</div>
+        <div class="settings-card">
+          <div class="form-group">
+            <label class="form-label">Water Rate (₱ per cubic meter)</label>
+            <input type="number" class="form-input" id="input-water-rate" value="${settings.waterRate}" min="0" step="0.01">
+            <div class="form-help">Applied to water consumption: usage × rate</div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Electric Rate (₱ per kWh)</label>
+            <input type="number" class="form-input" id="input-electric-rate" value="${settings.electricRate}" min="0" step="0.01">
+            <div class="form-help">Applied to electricity consumption: usage × rate</div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">WiFi Rate (₱ per room/month)</label>
+            <input type="number" class="form-input" id="input-wifi-rate" value="${settings.wifiRate}" min="0" step="1">
+            <div class="form-help">Fixed monthly WiFi charge per room</div>
+          </div>
+          <button class="btn btn-primary mt-16" id="btn-save-rates">💾 Save Rates</button>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <div class="settings-section-title">🏢 Building Info</div>
+        <div class="settings-card">
+          <div class="form-group">
+            <label class="form-label">Building Name</label>
+            <input type="text" class="form-input" id="input-building-name" value="${settings.buildingName || ''}">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Currency Symbol</label>
+            <input type="text" class="form-input" id="input-currency" value="${settings.currency || '₱'}" maxlength="3">
+          </div>
+          <button class="btn btn-primary mt-16" id="btn-save-building">💾 Save Info</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="settings-section mt-24">
+      <div class="settings-section-title">💾 Data Management</div>
+      <div class="settings-card">
+        <p style="color:var(--text-secondary);font-size:14px;margin-bottom:16px;">
+          Export your data as a JSON backup file, or import a previously exported backup.
+          All data is stored locally in your browser.
+        </p>
+        <div class="data-action-btns">
+          <button class="btn btn-secondary" id="btn-export">📤 Export Data</button>
+          <label class="btn btn-secondary" style="cursor:pointer;">
+            📥 Import Data
+            <input type="file" id="btn-import" accept=".json" style="display:none;">
+          </label>
+          <button class="btn btn-danger" id="btn-clear-data">🗑️ Clear All Data</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="settings-section mt-24">
+      <div class="settings-section-title">ℹ️ About</div>
+      <div class="settings-card">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:14px;">
+          <div>
+            <span style="color:var(--text-tertiary);">App Version:</span>
+            <span style="font-weight:600;">1.0.0</span>
+          </div>
+          <div>
+            <span style="color:var(--text-tertiary);">Storage:</span>
+            <span style="font-weight:600;">IndexedDB (Local)</span>
+          </div>
+          <div>
+            <span style="color:var(--text-tertiary);">Rooms:</span>
+            <span style="font-weight:600;" id="stat-rooms">—</span>
+          </div>
+          <div>
+            <span style="color:var(--text-tertiary);">Active Tenants:</span>
+            <span style="font-weight:600;" id="stat-tenants">—</span>
+          </div>
+          <div>
+            <span style="color:var(--text-tertiary);">Total Bills:</span>
+            <span style="font-weight:600;" id="stat-bills">—</span>
+          </div>
+          <div>
+            <span style="color:var(--text-tertiary);">Total Payments:</span>
+            <span style="font-weight:600;" id="stat-payments">—</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  // Load stats
+  loadStats();
+
+  // Save rates
+  container.querySelector('#btn-save-rates').addEventListener('click', async () => {
+    const waterRate = parseFloat(document.getElementById('input-water-rate').value);
+    const electricRate = parseFloat(document.getElementById('input-electric-rate').value);
+    const wifiRate = parseFloat(document.getElementById('input-wifi-rate').value);
+
+    if (isNaN(waterRate) || isNaN(electricRate) || isNaN(wifiRate)) {
+      toast.error('Please enter valid rate values');
+      return;
+    }
+
+    const current = await DB.getSettings();
+    current.waterRate = waterRate;
+    current.electricRate = electricRate;
+    current.wifiRate = wifiRate;
+    await DB.saveSettings(current);
+    toast.success('Utility rates saved successfully');
+  });
+
+  // Save building info
+  container.querySelector('#btn-save-building').addEventListener('click', async () => {
+    const buildingName = document.getElementById('input-building-name').value.trim();
+    const currency = document.getElementById('input-currency').value.trim() || '₱';
+
+    const current = await DB.getSettings();
+    current.buildingName = buildingName;
+    current.currency = currency;
+    await DB.saveSettings(current);
+    toast.success('Building info saved');
+  });
+
+  // Export
+  container.querySelector('#btn-export').addEventListener('click', async () => {
+    const data = await DB.exportAll();
+    const filename = `property-manager-backup-${new Date().toISOString().split('T')[0]}.json`;
+    downloadJSON(data, filename);
+    toast.success('Data exported successfully');
+  });
+
+  // Import
+  container.querySelector('#btn-import').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const data = JSON.parse(text);
+
+      showConfirm({
+        title: 'Import Data',
+        message: 'This will replace ALL existing data with the imported backup. Are you sure?',
+        icon: '📥',
+        confirmLabel: 'Import',
+        confirmClass: 'btn-primary',
+        onConfirm: async () => {
+          await DB.importAll(data);
+          toast.success('Data imported successfully');
+          location.reload();
+        }
+      });
+    } catch (err) {
+      toast.error('Invalid JSON file');
+    }
+  });
+
+  // Clear data
+  container.querySelector('#btn-clear-data').addEventListener('click', () => {
+    showConfirm({
+      title: 'Clear All Data',
+      message: 'This will permanently delete ALL data including rooms, tenants, bills, and payments. This cannot be undone!',
+      icon: '🗑️',
+      confirmLabel: 'Clear Everything',
+      onConfirm: async () => {
+        indexedDB.deleteDatabase('PropertyManagerDB');
+        toast.success('All data cleared');
+        setTimeout(() => location.reload(), 1000);
+      }
+    });
+  });
+}
+
+async function loadStats() {
+  try {
+    const rooms = await DB.getRooms();
+    const tenants = await DB.getActiveTenants();
+    const bills = await DB.getBills();
+    const payments = await DB.getPayments();
+
+    document.getElementById('stat-rooms').textContent = rooms.length;
+    document.getElementById('stat-tenants').textContent = tenants.length;
+    document.getElementById('stat-bills').textContent = bills.length;
+    document.getElementById('stat-payments').textContent = payments.length;
+  } catch {}
+}
