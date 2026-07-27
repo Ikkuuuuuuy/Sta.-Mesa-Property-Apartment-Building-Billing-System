@@ -24,12 +24,17 @@ async function initApp() {
 
   const app = document.getElementById('app');
 
-  // Render sidebar unless on login page
+  // Render sidebar & toggle mobile menu button visibility
   const updateSidebar = async () => {
     const oldSidebar = document.getElementById('sidebar');
     if (oldSidebar) oldSidebar.remove();
 
-    if (window.location.hash !== '#/login') {
+    const mobileToggle = document.getElementById('mobile-toggle');
+
+    if (window.location.hash === '#/login' || window.location.hash === '') {
+      if (mobileToggle) mobileToggle.style.setProperty('display', 'none', 'important');
+    } else {
+      if (mobileToggle) mobileToggle.style.removeProperty('display');
       const sidebar = await renderSidebar();
       app.prepend(sidebar);
     }
