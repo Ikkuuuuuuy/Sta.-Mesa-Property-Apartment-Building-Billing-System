@@ -276,10 +276,55 @@ async function saveAllReadings(container) {
 
     await DB.saveMeterReading(reading);
     savedCount++;
+
+    // Auto-update monthly bill for this room & month!
+    const room = await DB.getRoom(roomId);
+    const tenant = await DB.getTenantByRoom(roomId);
+    if (room && tenant) {
+      const waterUsage = Math.max(0, reading.waterCurr - reading.waterPrev);
+      const electricUsage = Math.max(0, reading.electricCurr - reading.electricPrev);
+      const waterBill = waterUsage * waterRate;
+      const electricBill = electricUsage * electricRate;
+      const wifiBill = settings.wifiRate || 650;
+      const totalAmount = room.monthlyRent + waterBill + electricBill + wifiBill;
+
+      const existingBill = await DB.getBillsByRoom(roomId).then(bills =>
+        bills.find(b => b.month === currentMonth && b.year === currentYear)
+      );
+
+      const updatedBill = {
+        ...(existingBill || {}),
+        roomId: room.id,
+        tenantId: tenant.id,
+        tenantName: tenant.name,
+        month: currentMonth,
+        year: currentYear,
+        rent: room.monthlyRent,
+        waterBill,
+        waterUsage,
+        waterRate,
+        waterPrev: reading.waterPrev,
+        waterCurr: reading.waterCurr,
+        electricBill,
+        electricUsage,
+        electricRate,
+        electricPrev: reading.electricPrev,
+        electricCurr: reading.electricCurr,
+        wifiBill,
+        totalAmount,
+        paidAmount: existingBill ? (existingBill.paidAmount || 0) : 0,
+        status: existingBill ? (existingBill.paidAmount >= totalAmount ? 'paid' : (existingBill.paidAmount > 0 ? 'partial' : 'unpaid')) : 'unpaid',
+        dateCreated: `${currentYear}-${String(currentMonth).padStart(2, '0')}-01`,
+        dueDate: `${currentYear}-${String(currentMonth).padStart(2, '0')}-03`,
+        dateGenerated: new Date().toISOString(),
+      };
+
+      await DB.saveBill(updatedBill);
+    }
   }
 
   if (savedCount > 0) {
-    toast.success(`Saved readings for ${savedCount} room(s)`);
+    toast.success(`Saved readings & automatically updated monthly bills for ${savedCount} room(s)!`);
     await renderMetersPage(container);
   } else {
     toast.warning('No readings to save. Please enter at least one current reading.');

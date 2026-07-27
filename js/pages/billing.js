@@ -298,8 +298,10 @@ async function generateBills(container) {
       electricCurr: reading?.electricCurr ?? 0,
       wifiBill,
       totalAmount,
-      paidAmount: existing ? existing.paidAmount : 0,
+      paidAmount: existing ? (existing.paidAmount || 0) : 0,
       status: existing ? (existing.paidAmount >= totalAmount ? 'paid' : (existing.paidAmount > 0 ? 'partial' : 'unpaid')) : 'unpaid',
+      dateCreated: `${currentYear}-${String(currentMonth).padStart(2, '0')}-01`,
+      dueDate: `${currentYear}-${String(currentMonth).padStart(2, '0')}-03`,
       dateGenerated: new Date().toISOString(),
     };
 
